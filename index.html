@@ -6,15 +6,25 @@
 <title>Gesture Club Synth</title>
 <style>
   :root {
-    --gold:   #f5b301;
-    --chord:  #22d3ee;   /* cyan  = CHORD hand  */
-    --energy: #e879f9;   /* magenta = ENERGY hand */
-    --bg:     #05060a;
+    /* Tangled / Corona — floating-lantern twilight palette */
+    --gold:        #ffcf4d;  /* primary Corona gold */
+    --gold-deep:   #f5a623;  /* richer amber for gradients/edges */
+    --gold-glow:   #ffe39a;  /* pale warm lantern-core highlight */
+    --lantern:     #ff9d3c;  /* warm orange lantern body */
+    --chord:       #ffd76b;  /* CHORD hand = glowing magic hair gold */
+    --energy:      #c9a0ff;  /* ENERGY hand = Rapunzel lavender */
+    --purple:      #6a4bb0;  /* Corona royal purple */
+    --purple-deep: #2a1b52;  /* deep twilight purple */
+    --accent-pink: #ff8fb1;  /* sunset pink accent */
+    --bg:          #140d2b;  /* base deep twilight (JS getCSS fallback) */
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
     width: 100%; height: 100%;
-    background: var(--bg);
+    background:
+      radial-gradient(120% 90% at 50% 12%, #3a2a6e 0%, #241653 34%, #140d2b 68%, #0b0720 100%),
+      linear-gradient(180deg, rgba(255,157,60,0.06) 0%, rgba(0,0,0,0) 30%);
     overflow: hidden;
     font-family: "SF Pro Display", "Segoe UI", system-ui, sans-serif;
     color: #fff;
@@ -28,90 +38,115 @@
     width: 100%; height: 100%;
     object-fit: cover;
     transform: scaleX(-1);           /* mirror for natural selfie view */
-    filter: brightness(0.55) saturate(1.05);
+    filter: brightness(0.5) saturate(1.15) sepia(0.12) hue-rotate(-8deg); /* warm twilight cast */
   }
-  #overlay { position: absolute; inset: 0; z-index: 1; }  /* landmark dots (drawn mirrored manually) */
+  /* Floating sky-lanterns: above video, behind hands + HUD */
+  #lanterns { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+  #overlay { position: absolute; inset: 0; z-index: 2; }  /* landmark dots (drawn mirrored manually) */
 
-  /* Kick flash / beat vignette */
+  /* Kick flash / warm lantern pulse vignette */
   #flash {
-    position: fixed; inset: 0; z-index: 2; pointer-events: none;
-    box-shadow: inset 0 0 240px 40px rgba(245,179,1,0.0);
+    position: fixed; inset: 0; z-index: 3; pointer-events: none;
+    box-shadow: inset 0 0 240px 40px rgba(255,157,60,0.0);
     transition: box-shadow 0.02s linear;
   }
 
   /* ---- HUD ---- */
-  #hud { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+  #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 
   .panel {
     position: absolute; top: 26px;
     padding: 18px 26px 20px;
-    background: rgba(5,6,10,0.42);
-    border: 1px solid rgba(255,255,255,0.10);
+    background: linear-gradient(180deg, rgba(42,27,82,0.62), rgba(20,13,43,0.66));
+    border: 1px solid rgba(255,207,77,0.55);
     border-radius: 18px;
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(7px);
     min-width: 220px;
+    box-shadow: 0 0 34px rgba(255,207,77,0.22), inset 0 1px 0 rgba(255,230,150,0.15);
   }
-  #chordPanel  { left: 26px;  border-color: rgba(34,211,238,0.55);  box-shadow: 0 0 34px rgba(34,211,238,0.22); }
-  #energyPanel { right: 26px; text-align: right; border-color: rgba(232,121,249,0.55); box-shadow: 0 0 34px rgba(232,121,249,0.22); }
+  .panel * { text-shadow: 0 1px 3px rgba(0,0,0,0.7); }
+  #chordPanel  { left: 26px;  border-color: rgba(255,215,107,0.70); box-shadow: 0 0 34px rgba(255,207,77,0.28), inset 0 1px 0 rgba(255,230,150,0.15); }
+  #energyPanel { right: 26px; text-align: right; border-color: rgba(201,160,255,0.70); box-shadow: 0 0 34px rgba(201,160,255,0.25), inset 0 1px 0 rgba(255,230,150,0.12); }
 
   .panel .tag {
-    font-size: 13px; letter-spacing: 3px; font-weight: 700; text-transform: uppercase;
-    opacity: 0.85;
+    font-family: var(--serif);
+    font-size: 13px; letter-spacing: 2px; font-weight: 700; text-transform: uppercase;
+    opacity: 0.9;
   }
   #chordPanel .tag  { color: var(--chord); }
   #energyPanel .tag { color: var(--energy); }
 
   .bignote {
-    font-size: 96px; font-weight: 800; line-height: 1; margin: 4px 0 2px;
-    text-shadow: 0 0 30px currentColor;
+    font-size: 92px; font-weight: 800; line-height: 1; margin: 4px 0 2px;
+    text-shadow: 0 0 30px currentColor, 0 0 8px rgba(255,230,150,0.5), 0 2px 4px rgba(0,0,0,0.6);
   }
   #chordName  { color: var(--chord); }
-  #energyName { color: var(--energy); font-size: 52px; margin-top: 10px; }
+  #energyName { color: var(--energy); font-size: 50px; margin-top: 10px; }
 
-  .sub { font-size: 17px; opacity: 0.9; font-weight: 600; }
-  .fingers { font-size: 15px; opacity: 0.65; margin-top: 6px; }
+  .sub { font-size: 17px; opacity: 0.92; font-weight: 600; }
+  .fingers { font-size: 15px; opacity: 0.7; margin-top: 6px; }
+
+  /* Live pitch readout (perfect-pitch) — top-center strip */
+  #noteReadout { position: absolute; top: 100px; left: 50%; transform: translateX(-50%);
+    text-align: center; pointer-events: none; z-index: 4; width: 100%; }
+  #chordSymbol { font-family: var(--serif); font-size: 56px; font-weight: 800; color: var(--gold);
+    text-shadow: 0 0 26px rgba(255,207,77,0.6), 0 2px 5px rgba(0,0,0,0.7); line-height: 1; }
+  #keyLabel { font-size: 14px; letter-spacing: 2px; opacity: 0.8; margin-top: 5px; color: var(--gold-glow);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.7); }
+  #pitchRow { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+    margin-top: 10px; max-width: 72vw; margin-left: auto; margin-right: auto; }
+  #pitchRow .chip { font: 700 20px "SF Mono", ui-monospace, "Menlo", monospace;
+    padding: 4px 10px; border-radius: 8px;
+    background: linear-gradient(180deg, rgba(42,27,82,0.6), rgba(20,13,43,0.66));
+    border: 1px solid rgba(255,207,77,0.4); color: var(--gold-glow);
+    text-shadow: 0 0 10px rgba(255,220,140,0.35), 0 1px 2px rgba(0,0,0,0.7); }
 
   /* Energy meter */
   #meter { display: flex; gap: 6px; justify-content: flex-end; margin-top: 12px; }
   #meter .seg {
     width: 30px; height: 14px; border-radius: 4px;
-    background: rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,207,77,0.20);
     transition: background 0.12s, box-shadow 0.12s;
   }
-  #meter .seg.on { background: var(--energy); box-shadow: 0 0 14px var(--energy); }
+  #meter .seg.on { background: linear-gradient(90deg, var(--gold-deep), var(--gold)); box-shadow: 0 0 14px rgba(255,207,77,0.85); border-color: transparent; }
+  #meter .seg.on:last-child { background: linear-gradient(90deg, var(--gold), var(--accent-pink)); box-shadow: 0 0 16px var(--accent-pink); }
 
-  /* Beat dots (center top) */
+  /* Beat dots = little Corona suns */
   #beat {
     position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
     display: flex; gap: 16px; align-items: center;
   }
   #beat .dot {
     width: 20px; height: 20px; border-radius: 50%;
-    background: rgba(255,255,255,0.16);
+    background: rgba(255,240,200,0.18);
+    box-shadow: 0 0 0 1px rgba(255,207,77,0.3) inset;
     transition: background 0.05s, box-shadow 0.05s, transform 0.05s;
   }
-  #beat .dot.on { background: var(--gold); box-shadow: 0 0 22px var(--gold); transform: scale(1.35); }
-  #bpm { text-align: center; margin-top: 10px; font-size: 13px; letter-spacing: 2px; color: var(--gold); opacity: 0.9; }
+  #beat .dot.on { background: radial-gradient(circle, var(--gold-glow), var(--gold-deep)); box-shadow: 0 0 22px var(--gold); transform: scale(1.4); }
+  #bpm { text-align: center; margin-top: 10px; font-family: var(--serif); font-size: 13px; letter-spacing: 2px; color: var(--gold); opacity: 0.9;
+    text-shadow: 0 0 12px rgba(255,207,77,0.5); }
 
-  /* Legend! */
+  /* Legend — Corona banner */
   #legend {
     position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 40px; flex-wrap: wrap; justify-content: center;
-    padding: 14px 28px;
-    background: rgba(5,6,10,0.5);
-    border: 1px solid rgba(255,255,255,0.10);
+    display: flex; gap: 34px; flex-wrap: wrap; justify-content: center;
+    padding: 14px 30px;
+    background: linear-gradient(180deg, rgba(42,27,82,0.72), rgba(20,13,43,0.78));
+    border: 1px solid rgba(255,207,77,0.4);
+    border-top: 2px solid var(--gold);
     border-radius: 16px;
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(7px);
     font-size: 14px;
-    max-width: 94vw;
+    max-width: 96vw;
   }
-  #legend .col b { letter-spacing: 2px; font-size: 12px; }
+  #legend .col b { letter-spacing: 2px; font-size: 12px; font-family: var(--serif); }
   #legend .chordCol b  { color: var(--chord); }
   #legend .energyCol b { color: var(--energy); }
-  #legend .row { opacity: 0.8; margin-top: 4px; white-space: nowrap; }
+  #legend .row { opacity: 0.85; margin-top: 4px; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
   #legend kbd {
-    font: inherit; background: rgba(255,255,255,0.12); border-radius: 5px;
-    padding: 1px 7px; margin: 0 2px;
+    font: inherit; background: rgba(255,207,77,0.18); border: 1px solid rgba(255,207,77,0.4);
+    border-radius: 5px; padding: 1px 7px; margin: 0 2px; color: var(--gold-glow);
   }
   #hint { color: var(--gold); }
 
@@ -120,32 +155,37 @@
     position: fixed; inset: 0; z-index: 20;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; gap: 22px;
-    background: radial-gradient(circle at 50% 40%, #12131c 0%, #05060a 70%);
+    background:
+      radial-gradient(circle at 50% 34%, rgba(255,207,77,0.12) 0%, transparent 55%),
+      radial-gradient(120% 90% at 50% 12%, #3a2a6e 0%, #241653 34%, #140d2b 68%, #0b0720 100%);
   }
-  #start h1 { font-size: 46px; font-weight: 800; letter-spacing: 1px; }
-  #start h1 .g { color: var(--gold); }
-  #start .instructions { font-size: 20px; line-height: 1.7; opacity: 0.92; max-width: 640px; }
+  #start h1 { font-family: var(--serif); font-size: 48px; font-weight: 800; letter-spacing: 1px;
+    color: #fff; text-shadow: 0 0 18px rgba(255,207,77,0.35), 0 2px 6px rgba(0,0,0,0.6); }
+  #start h1 .g { color: var(--gold); text-shadow: 0 0 24px rgba(255,207,77,0.7); }
+  #start .instructions { font-size: 20px; line-height: 1.7; opacity: 0.94; max-width: 680px; }
   #start .instructions .c { color: var(--chord); font-weight: 700; }
   #start .instructions .e { color: var(--energy); font-weight: 700; }
   #startBtn {
     pointer-events: auto; cursor: pointer;
+    font-family: var(--serif);
     font-size: 22px; font-weight: 800; letter-spacing: 2px;
-    padding: 18px 54px; border: none; border-radius: 999px;
-    color: #05060a; background: var(--gold);
-    box-shadow: 0 0 40px rgba(245,179,1,0.55);
+    padding: 18px 56px; border: none; border-radius: 999px;
+    color: #241653; background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+    box-shadow: 0 0 40px rgba(255,207,77,0.6);
     transition: transform 0.1s;
   }
   #startBtn:hover { transform: scale(1.05); }
   #startBtn:disabled { opacity: 0.6; cursor: default; transform: none; }
-  #status { font-size: 15px; opacity: 0.7; min-height: 20px; }
+  #status { font-size: 15px; opacity: 0.72; min-height: 20px; }
   .hidden { display: none !important; }
 </style>
 </head>
 <body>
   <div id="stage">
     <video id="webcam" autoplay playsinline muted></video>
-    <canvas id="overlay"></canvas>
   </div>
+  <canvas id="lanterns"></canvas>
+  <canvas id="overlay"></canvas>
   <div id="flash"></div>
 
   <div id="hud" class="hidden">
@@ -174,32 +214,44 @@
     </div>
     <div id="bpm" style="position:absolute; top:64px; left:50%; transform:translateX(-50%);">124 BPM</div>
 
+    <!-- LIVE PITCH READOUT (perfect-pitch) -->
+    <div id="noteReadout">
+      <div id="chordSymbol">C</div>
+      <div id="keyLabel">Key C major</div>
+      <div id="pitchRow"></div>
+    </div>
+
     <!-- LEGEND -->
     <div id="legend">
       <div class="col chordCol">
         <b>◀ LEFT = CHORD</b>
-        <div class="row">1·C&nbsp;&nbsp;2·F&nbsp;&nbsp;3·G&nbsp;&nbsp;4·Am&nbsp;&nbsp;5·Dm</div>
+        <div class="row">1·I&nbsp;&nbsp;2·IV&nbsp;&nbsp;3·V&nbsp;&nbsp;4·vi&nbsp;&nbsp;5·ii</div>
       </div>
       <div class="col energyCol">
         <b>RIGHT = ENERGY ▶</b>
         <div class="row">0 silent · 1 chill · 2 beat · 3 groove · 4 build · 5 DROP</div>
       </div>
       <div class="col">
+        <b class="hint">KEY / OCTAVE</b>
+        <div class="row"><kbd>▲</kbd><kbd>▼</kbd> key ±semi · <kbd>◀</kbd><kbd>▶</kbd> octave · letters jump key · <kbd>0</kbd> reset</div>
+      </div>
+      <div class="col">
         <b class="hint">KEYS</b>
-        <div class="row"><kbd>space</kbd> freeze <kbd>S</kbd> swap hands <kbd>[</kbd> <kbd>]</kbd> tempo</div>
+        <div class="row"><kbd>space</kbd> freeze · <kbd>S</kbd> swap · <kbd>[</kbd> <kbd>]</kbd> tempo · <kbd>H</kbd> hand-octave</div>
       </div>
     </div>
   </div>
 
   <div id="start">
-    <h1>🎛️ Gesture <span class="g">Club</span> Synth</h1>
+    <h1>☀ Corona <span class="g">Lantern</span> Synth</h1>
     <div class="instructions">
       <span class="c">◀ Left hand</span> — hold up <b>1–5 fingers</b> to pick the chord.<br />
       <span class="e">Right hand ▶</span> — fingers set the <b>energy</b>:
-      <b>0</b> = silence → <b>5</b> = full drop.<br />
-      Both hands together = play a whole club track with your hands.
+      <b>0</b> = silence → <b>5</b> = full, glowing voicing.<br />
+      <b style="color:var(--gold)">Arrow keys / letters</b> shift the key & octave through all 12 tones.<br />
+      Every sounding note is named on screen — made for a perfect-pitch ear.
     </div>
-    <button id="startBtn">START</button>
+    <button id="startBtn">✨ START</button>
     <div id="status">Allow camera + sound when prompted.</div>
   </div>
 
@@ -212,6 +264,8 @@ import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@m
 const video   = document.getElementById("webcam");
 const canvas  = document.getElementById("overlay");
 const cctx    = canvas.getContext("2d");
+const lanternCanvas = document.getElementById("lanterns");
+const lctx    = lanternCanvas.getContext("2d");
 const flashEl = document.getElementById("flash");
 const hud     = document.getElementById("hud");
 const startEl = document.getElementById("start");
@@ -226,6 +280,9 @@ const energyFingersEl= document.getElementById("energyFingers");
 const meterSegs      = [...document.querySelectorAll("#meter .seg")];
 const beatDots       = [...document.querySelectorAll("#beat .dot")];
 const bpmEl          = document.getElementById("bpm");
+const chordSymbolEl  = document.getElementById("chordSymbol");
+const keyLabelEl     = document.getElementById("keyLabel");
+const pitchRowEl     = document.getElementById("pitchRow");
 
 /* ============================================================
    SHARED STATE
@@ -237,51 +294,97 @@ const state = {
   bpm: 124,
   swap: false,      // swap chord/energy hand assignment
   running: true,    // transport (beat) running
+  keyPc: 0,         // 0..11 chromatic shift of the tonic (C=0 … B=11)
+  octaveKbd: 0,     // keyboard octave shift (integer)
+  zoneOn: false,    // hand-height octave mapping enabled?
+  octaveZone: 0,    // -1 / 0 / +1 from chord-hand height (only when zoneOn)
 };
 
 /* ============================================================
    MUSIC THEORY
 ============================================================ */
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const ROOT_MIDI = 60; // C4
+const BASE_ROOT = 60; // C4 anchor
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]; // sharps
 function scaleStep(n) {                       // n may exceed 6 -> higher octave
   const oct = Math.floor(n / 7);
   const idx = ((n % 7) + 7) % 7;
   return MAJOR_SCALE[idx] + 12 * oct;
 }
-// Finger count (1..5) -> diatonic chord. Classic strong-function pop set.
+// MIDI -> scientific pitch name. 60 = C4  (octave = floor(m/12) - 1).
+function midiToName(m) {
+  const pc = ((m % 12) + 12) % 12;
+  const oct = Math.floor(m / 12) - 1;
+  return NOTE_NAMES[pc] + oct;
+}
+// Current tonic MIDI: chromatic key shift + keyboard octave + (optional) hand-height zone.
+// Clamped so the diatonic frame stays in a sane register.
+function keyRoot() {
+  let r = BASE_ROOT + state.keyPc
+        + 12 * (state.octaveKbd + (state.zoneOn ? state.octaveZone : 0));
+  return Math.max(48, Math.min(84, r));
+}
+
+// Finger count (1..5) -> diatonic chord degree. Classic strong-function pop set.
 const CHORD_MAP = {
-  1: { name: "C",  roman: "I — tonic",        degree: 1 },
-  2: { name: "F",  roman: "IV — subdominant", degree: 4 },
-  3: { name: "G",  roman: "V — dominant",     degree: 5 },
-  4: { name: "Am", roman: "vi — relative min",degree: 6 },
-  5: { name: "Dm", roman: "ii — pre-dominant",degree: 2 },
+  1: { roman: "I — tonic",         degree: 1 },
+  2: { roman: "IV — subdominant",  degree: 4 },
+  3: { roman: "V — dominant",      degree: 5 },
+  4: { roman: "vi — relative min", degree: 6 },
+  5: { roman: "ii — pre-dominant", degree: 2 },
 };
 const ENERGY_LABELS = ["SILENT", "CHILL", "BEAT", "GROOVE", "BUILD", "DROP"];
 
-function chordRootMidi() { return ROOT_MIDI + scaleStep(state.degree - 1); }
+function chordRootMidi() { return keyRoot() + scaleStep(state.degree - 1); }
 
-// Pad note list (MIDI). Triad audible from density 1; richer as energy climbs.
-function buildPad(degree, density) {
+// Wider, layered, always-diatonic voicing (more notes, wider range).
+// Offsets via scaleStep(), so it transposes with the key automatically.
+function buildVoicing(degree, density) {
   if (density <= 0) return [];
   const d = degree - 1;
-  const root  = ROOT_MIDI + scaleStep(d);
-  const third = ROOT_MIDI + scaleStep(d + 2);
-  const fifth = ROOT_MIDI + scaleStep(d + 4);
-  const notes = [root, third, fifth];
-  if (density >= 4) notes.push(ROOT_MIDI + scaleStep(d + 6));       // 7th color
-  if (density >= 5) { notes.push(ROOT_MIDI + scaleStep(d + 8) + 12, // 9th shimmer
-                                 root + 12); }                       // octave
-  return notes;
+  const T = (s, o = 0) => keyRoot() + scaleStep(d + s) + 12 * o; // chord-step s, octave o
+  const minorChord = (degree === 2 || degree === 6);            // ii, vi
+  const n = [];
+  n.push(T(0), T(2), T(4));                                     // close triad (d>=1)
+  if (density >= 2) { n.push(T(0, -1), T(0, 1)); }              // + sub-bass, + octave top
+  if (density >= 3) { n.push(T(0, -2), T(6)); }                 // + deep sub, + diatonic 7th
+  if (density >= 4) { n.push(T(8), T(2, 1)); }                  // + 9th, + octave-doubled 3rd
+  if (density >= 5) {                                           // DROP: widest
+    n.push(T(4, 1));                                            // + high 5th
+    n.push(minorChord ? T(10) : T(0, 2));                       // + 11th (minor) / top root (major)
+  }
+  return [...new Set(n)].slice(0, 12);
 }
 // Arp tone pool: chord tones plus their octave, for a rising club arp.
 function buildArp(degree, density) {
   const d = degree - 1;
   const base = [scaleStep(d), scaleStep(d + 2), scaleStep(d + 4)];
   if (density >= 4) base.push(scaleStep(d + 6));
-  const pool = base.map((s) => ROOT_MIDI + s + 12);        // up an octave = brighter
+  const pool = base.map((s) => keyRoot() + s + 12);        // up an octave = brighter
   return pool.concat(pool.map((m) => m + 12));             // + a second octave
+}
+
+// Name the chord symbol from actual diatonic intervals — correct in all 12 keys.
+function chordSymbol(degree, density) {
+  if (density <= 0) return "—";
+  const d = degree - 1;
+  const rootMidi = keyRoot() + scaleStep(d);
+  const rootName = NOTE_NAMES[((rootMidi % 12) + 12) % 12];
+  const steps = [0, 2, 4];
+  if (density >= 3) steps.push(6);           // 7th present from GROOVE
+  if (density >= 4) steps.push(8);           // 9th present from BUILD
+  const base = scaleStep(d);
+  const iv = steps.map((s) => (((scaleStep(d + s) - base) % 12) + 12) % 12);
+  const has = (x) => iv.includes(x);
+  let quality = has(3) ? "m" : "";
+  if (has(6) && !has(7)) quality = "dim";
+  let ext = "";
+  if (has(11)) ext = "maj7"; else if (has(10)) ext = "7";
+  if (has(2)) { ext = ext === "maj7" ? "maj9" : ext === "7" ? "9" : ext + "add9"; }
+  // 11th shows only on minor chords at DROP
+  if (density >= 5 && (degree === 2 || degree === 6)) ext = ext.replace(/9$/, "11") || "m11";
+  return rootName + quality + ext;
 }
 
 /* ============================================================
@@ -290,7 +393,7 @@ function buildArp(degree, density) {
 let ctx, master, limiter, drumBus, pumpBus, chordFilter, bassFilter;
 let noiseBuffer;
 let voices = [];         // pad voice pool
-const POOL = 8;
+const POOL = 12;   // wide voicings at DROP need up to 11 simultaneous voices
 
 class Voice {
   constructor() {
@@ -425,7 +528,7 @@ function arpHit(time) {
 
 /* ---- Harmony refresh: update pad voices + filter openness on any change ---- */
 function refreshHarmony() {
-  const notes = buildPad(state.degree, state.density);
+  const notes = buildVoicing(state.degree, state.density);
   const want = new Set(notes);
   // release voices no longer wanted
   for (const v of voices) if (v.active && !want.has(v.midi)) v.off();
@@ -442,6 +545,20 @@ function refreshHarmony() {
   chordFilter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.06);
   // no pump when there's no kick (density < 2): keep bus fully open
   if (state.density < 2) pumpBus.gain.setTargetAtTime(1.0, ctx.currentTime, 0.05);
+  updateNoteReadout();
+}
+
+/* ---- Live pitch readout (perfect-pitch): read the ACTUAL sounding voices ---- */
+function updateNoteReadout() {
+  if (!chordSymbolEl) return;
+  const sounding = voices.filter((v) => v.active && v.midi != null)
+                         .map((v) => v.midi).sort((a, b) => a - b);
+  chordSymbolEl.textContent = state.density > 0 ? chordSymbol(state.degree, state.density) : "—";
+  keyLabelEl.textContent = "Key " + NOTE_NAMES[state.keyPc] + " major"
+    + (state.octaveKbd || (state.zoneOn && state.octaveZone)
+        ? "  ·  oct " + (state.octaveKbd + (state.zoneOn ? state.octaveZone : 0) >= 0 ? "+" : "")
+          + (state.octaveKbd + (state.zoneOn ? state.octaveZone : 0)) : "");
+  pitchRowEl.innerHTML = sounding.map((m) => `<span class="chip">${midiToName(m)}</span>`).join("");
 }
 
 /* ============================================================
@@ -574,8 +691,80 @@ const HAND_CONNECTIONS = [
   [5,9],[9,10],[10,11],[11,12], [9,13],[13,14],[14,15],[15,16],
   [13,17],[17,18],[18,19],[19,20], [0,17],
 ];
-function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+function resizeCanvas() {
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  lanternCanvas.width = window.innerWidth; lanternCanvas.height = window.innerHeight;
+}
 window.addEventListener("resize", resizeCanvas);
+
+/* ============================================================
+   FLOATING SKY LANTERNS (Tangled hero motif)
+============================================================ */
+const LANTERNS = [];
+const LANTERN_COUNT = 34;
+let lanternClock = 0;      // seconds; advanced by frame dt
+function rand(a, b) { return a + (0.5 + Math.sin((LANTERNS.length + a * 12.9898 + b * 78.233) * 43758.5453 % 1) * 0.5) * (b - a); }
+function initLanterns() {
+  LANTERNS.length = 0;
+  const W = lanternCanvas.width || window.innerWidth, H = lanternCanvas.height || window.innerHeight;
+  for (let i = 0; i < LANTERN_COUNT; i++) {
+    const z = i / LANTERN_COUNT;                       // depth 0..1
+    // bias x toward left/right thirds so lanterns frame the hands
+    let x = Math.random();
+    x = x < 0.5 ? x * 0.7 : 0.3 + x * 0.7;
+    LANTERNS.push({
+      x: x * W,
+      y: Math.random() * H,
+      z,
+      size: 5 + Math.random() * 8,
+      phase: Math.random() * Math.PI * 2,
+      phase2: Math.random() * Math.PI * 2,
+      swayFreq: 0.3 + Math.random() * 0.4,
+      swayAmp: 6 + Math.random() * 10,
+      flickerFreq: 1.5 + Math.random() * 1.5,
+      baseX: x * W,
+    });
+  }
+}
+function drawLanterns(dt) {
+  const W = lanternCanvas.width, H = lanternCanvas.height;
+  if (!W || !H) return;
+  lanternClock += dt;
+  lctx.clearRect(0, 0, W, H);
+  lctx.globalCompositeOperation = "lighter";
+  for (const L of LANTERNS) {
+    L.y -= (6 + L.z * 14) * dt;                          // rise
+    L.baseX += 0;                                        // keep base column
+    if (L.y < -20) {                                     // recycle at bottom
+      L.y = H + 20;
+      let x = Math.random(); x = x < 0.5 ? x * 0.7 : 0.3 + x * 0.7;
+      L.baseX = x * W; L.z = Math.random(); L.size = 5 + Math.random() * 8;
+      L.phase = Math.random() * Math.PI * 2;
+    }
+    const sway = Math.sin(lanternClock * L.swayFreq + L.phase) * L.swayAmp;
+    const x = Math.round(L.baseX + sway), y = Math.round(L.y);
+    let alpha = (0.35 + L.z * 0.35) + Math.sin(lanternClock * L.flickerFreq + L.phase2) * 0.12;
+    // readability guard: dim lanterns behind the top-center HUD strip
+    if (y < 220 && x > W * 0.30 && x < W * 0.70) alpha = Math.min(alpha, 0.15);
+    const r = L.size * (0.6 + L.z * 0.8);
+    const grad = lctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+    grad.addColorStop(0, `rgba(255,227,154,${(alpha).toFixed(3)})`);
+    grad.addColorStop(0.5, `rgba(255,157,60,${(alpha * 0.6).toFixed(3)})`);
+    grad.addColorStop(1, "rgba(255,157,60,0)");
+    lctx.fillStyle = grad;
+    lctx.shadowColor = "rgba(255,180,80,0.7)"; lctx.shadowBlur = 12 + L.z * 10;
+    // tall rounded lantern body
+    lctx.beginPath();
+    lctx.ellipse(x, y, r, r * 1.35, 0, 0, Math.PI * 2);
+    lctx.fill();
+    // tiny flame dot at base
+    lctx.shadowBlur = 6;
+    lctx.fillStyle = `rgba(255,240,200,${Math.min(1, alpha + 0.2).toFixed(3)})`;
+    lctx.beginPath(); lctx.arc(x, y + r * 0.9, 1.6, 0, Math.PI * 2); lctx.fill();
+  }
+  lctx.globalCompositeOperation = "source-over";
+  lctx.shadowBlur = 0;
+}
 function coverMap(nx, ny) { // normalized -> covered pixel space (mirrored)
   const vw = video.videoWidth, vh = video.videoHeight;
   const cw = canvas.width, ch = canvas.height;
@@ -584,24 +773,41 @@ function coverMap(nx, ny) { // normalized -> covered pixel space (mirrored)
   const ox = (cw - dw) / 2, oy = (ch - dh) / 2;
   return [ox + (1 - nx) * dw, oy + ny * dh]; // (1-nx) = mirror to match video
 }
+const TIP_IDX = new Set([4, 8, 12, 16, 20]);
 function drawHand(lm, color, label) {
-  cctx.strokeStyle = color; cctx.lineWidth = 3; cctx.globalAlpha = 0.55;
+  const pts = lm.map((p) => coverMap(p.x, p.y));
+  const flare = (performance.now() - lastKickPerf) < 110; // sparkle on kick
+  cctx.lineCap = "round"; cctx.lineJoin = "round";
+  cctx.shadowColor = "rgba(255,200,90,0.9)";
+
+  // Pass 1: wide soft glow (Rapunzel-hair bloom)
+  cctx.strokeStyle = color; cctx.globalAlpha = 0.25; cctx.lineWidth = 8; cctx.shadowBlur = 22;
   for (const [a, b] of HAND_CONNECTIONS) {
-    const [x1, y1] = coverMap(lm[a].x, lm[a].y);
-    const [x2, y2] = coverMap(lm[b].x, lm[b].y);
-    cctx.beginPath(); cctx.moveTo(x1, y1); cctx.lineTo(x2, y2); cctx.stroke();
+    cctx.beginPath(); cctx.moveTo(pts[a][0], pts[a][1]); cctx.lineTo(pts[b][0], pts[b][1]); cctx.stroke();
   }
+  // Pass 2: bright thin core (near-white strand)
+  cctx.strokeStyle = "#fff6d8"; cctx.globalAlpha = 0.95; cctx.lineWidth = 2.5; cctx.shadowBlur = 14;
+  for (const [a, b] of HAND_CONNECTIONS) {
+    cctx.beginPath(); cctx.moveTo(pts[a][0], pts[a][1]); cctx.lineTo(pts[b][0], pts[b][1]); cctx.stroke();
+  }
+
+  // Joints = beads of light
   cctx.globalAlpha = 1;
-  for (const p of lm) {
-    const [x, y] = coverMap(p.x, p.y);
-    cctx.beginPath(); cctx.arc(x, y, 5, 0, Math.PI * 2);
-    cctx.fillStyle = "#fff"; cctx.fill();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    const isTip = TIP_IDX.has(i);
+    const r = isTip && flare ? 9 : 6;
+    cctx.shadowColor = "rgba(255,210,120,0.9)"; cctx.shadowBlur = isTip && flare ? 20 : 12;
+    cctx.beginPath(); cctx.arc(x, y, r, 0, Math.PI * 2);
+    cctx.fillStyle = "#fff6d8"; cctx.fill();
     cctx.lineWidth = 2; cctx.strokeStyle = color; cctx.stroke();
   }
+  cctx.shadowBlur = 0;
+
   if (label) {
-    const [wx, wy] = coverMap(lm[0].x, lm[0].y);
+    const [wx, wy] = pts[0];
     cctx.font = "700 22px system-ui"; cctx.textAlign = "center";
-    cctx.fillStyle = color; cctx.shadowColor = "rgba(0,0,0,0.8)"; cctx.shadowBlur = 6;
+    cctx.fillStyle = getCSS("--gold"); cctx.shadowColor = "rgba(0,0,0,0.85)"; cctx.shadowBlur = 6;
     cctx.fillText(label, wx, wy + 42);
     cctx.shadowBlur = 0;
   }
@@ -610,10 +816,17 @@ function drawHand(lm, color, label) {
 /* ============================================================
    MAIN RENDER / DETECT LOOP
 ============================================================ */
+let lastFramePerf = -1;
 function renderLoop() {
+  // dt for animation (lanterns run every frame, even without a fresh video frame)
+  const nowP = performance.now();
+  const dt = lastFramePerf < 0 ? 0.016 : Math.min(0.05, (nowP - lastFramePerf) / 1000);
+  lastFramePerf = nowP;
+  drawLanterns(dt);
+
   if (handLandmarker && video.videoWidth > 0 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
-    const result = handLandmarker.detectForVideo(video, performance.now());
+    const result = handLandmarker.detectForVideo(video, nowP);
 
     cctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -642,6 +855,7 @@ function renderLoop() {
       const raw = chordSmoother.push(chordHand.count);
       state.chordFinger = raw;
       if (raw >= 1 && CHORD_MAP[raw]) state.degree = CHORD_MAP[raw].degree;
+      updateOctaveZone(chordHand.lm[0].y);   // hand-height -> octave (if enabled)
     }
     if (energyHand) state.density = densitySmoother.push(energyHand.count);
 
@@ -657,12 +871,25 @@ function renderLoop() {
 
 function getCSS(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 
+/* ---- Chord-hand height -> octave zone (3 zones, hysteresis + debounce) ---- */
+let zoneRaw = 0, zoneFrames = 0;
+function updateOctaveZone(y) {
+  if (!state.zoneOn) { if (state.octaveZone !== 0) { state.octaveZone = 0; refreshHarmony(); } return; }
+  let z = state.octaveZone;                                  // sticky (hysteresis)
+  if (state.octaveZone !== 1  && y < 0.30) z = 1;
+  else if (state.octaveZone === 1 && y > 0.38) z = 0;
+  if (state.octaveZone !== -1 && y > 0.70) z = -1;
+  else if (state.octaveZone === -1 && y < 0.62) z = 0;
+  if (z !== zoneRaw) { zoneRaw = z; zoneFrames = 0; }
+  if (++zoneFrames >= 5 && z !== state.octaveZone) { state.octaveZone = z; refreshHarmony(); }
+}
+
 /* ---- HUD sync ---- */
 let lastDegree = -1, lastDensity = -1;
 function updateHUD() {
   const info = CHORD_MAP[state.chordFinger] || CHORD_MAP[1];
-  const seventh = state.density >= 4 ? "7" : "";
-  chordNameEl.textContent = info.name + (seventh && !info.name.includes("dim") ? seventh : "");
+  // Big chord name = the actual sounding chord symbol (transposes with key + density)
+  chordNameEl.textContent = state.density > 0 ? chordSymbol(state.degree, state.density) : "—";
   chordRomanEl.textContent = info.roman;
   chordFingersEl.textContent = state.chordFinger >= 1
     ? `✋ ${state.chordFinger} finger${state.chordFinger > 1 ? "s" : ""}`
@@ -673,10 +900,12 @@ function updateHUD() {
     : `✋ ${state.density} finger${state.density > 1 ? "s" : ""}`;
   meterSegs.forEach((s, i) => s.classList.toggle("on", i < state.density));
 
-  // Kick flash decay
+  // Kick flash decay — warm lantern pulse (ease-out, 220ms)
   const dt = performance.now() - lastKickPerf;
-  const glow = dt >= 0 && dt < 130 ? (1 - dt / 130) : 0;
-  flashEl.style.boxShadow = `inset 0 0 240px 40px rgba(245,179,1,${(glow * 0.5).toFixed(3)})`;
+  const glow = dt >= 0 && dt < 220 ? Math.pow(1 - dt / 220, 0.6) : 0;
+  const G = (glow * 0.35).toFixed(3), G2 = (glow * 0.21).toFixed(3);
+  flashEl.style.boxShadow =
+    `inset 0 0 240px 40px rgba(255,157,60,${G}), inset 0 0 90px 10px rgba(255,207,77,${G2})`;
 
   // Push audio changes only on actual change (debounced by smoothing already)
   if (ctx && (state.degree !== lastDegree || state.density !== lastDensity)) {
@@ -688,14 +917,29 @@ function updateHUD() {
 /* ============================================================
    KEYBOARD CONTROLS
 ============================================================ */
+const LETTER_PC = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+function reharmonize() { if (ctx) refreshHarmony(); else updateNoteReadout(); }
 window.addEventListener("keydown", (e) => {
+  const k = e.key;
   if (e.code === "Space") { e.preventDefault(); state.running = !state.running;
-    if (!state.running) beatDots.forEach((d) => d.classList.remove("on")); }
-  else if (e.key === "s" || e.key === "S") { state.swap = !state.swap; flashStatus(); }
-  else if (e.key === "[") { state.bpm = Math.max(80, state.bpm - 2); bpmEl.textContent = `${state.bpm} BPM`; }
-  else if (e.key === "]") { state.bpm = Math.min(160, state.bpm + 2); bpmEl.textContent = `${state.bpm} BPM`; }
+    if (!state.running) beatDots.forEach((d) => d.classList.remove("on")); return; }
+  else if (k === "s" || k === "S") { state.swap = !state.swap; return; }
+  else if (k === "[") { state.bpm = Math.max(80, state.bpm - 2); bpmEl.textContent = `${state.bpm} BPM`; return; }
+  else if (k === "]") { state.bpm = Math.min(160, state.bpm + 2); bpmEl.textContent = `${state.bpm} BPM`; return; }
+  else if (k === "h" || k === "H") { state.zoneOn = !state.zoneOn; reharmonize(); return; }
+  // ---- key / octave ----
+  else if (k === "ArrowUp")    { e.preventDefault(); state.keyPc = (state.keyPc + 1) % 12; reharmonize(); return; }
+  else if (k === "ArrowDown")  { e.preventDefault(); state.keyPc = (state.keyPc + 11) % 12; reharmonize(); return; }
+  else if (k === "ArrowRight") { e.preventDefault(); state.octaveKbd = Math.min(2, state.octaveKbd + 1); reharmonize(); return; }
+  else if (k === "ArrowLeft")  { e.preventDefault(); state.octaveKbd = Math.max(-2, state.octaveKbd - 1); reharmonize(); return; }
+  else if (k === "0" || k === "Backspace") { state.keyPc = 0; state.octaveKbd = 0; reharmonize(); return; }
+  // ---- letter = jump to key (Shift = sharp) ----
+  else if (/^[a-gA-G]$/.test(k)) {
+    let pc = LETTER_PC[k.toLowerCase()];
+    if (e.shiftKey && k.toLowerCase() !== "e" && k.toLowerCase() !== "b") pc = (pc + 1) % 12; // sharps
+    state.keyPc = pc; reharmonize(); return;
+  }
 });
-function flashStatus() { /* swap acknowledged visually via panels already */ }
 
 /* ============================================================
    BOOT
@@ -714,6 +958,7 @@ startBtn.addEventListener("click", async () => {
     await startWebcam();
 
     resizeCanvas();
+    initLanterns();
     nextNoteTime = ctx.currentTime + 0.1;
     setInterval(scheduler, 25);
     requestAnimationFrame(renderLoop);
