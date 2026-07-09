@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gesture Club Synth</title>
+<style>
+  :root {
+    --gold:   #f5b301;
+    --chord:  #22d3ee;   /* cyan  = CHORD hand  */
+    --energy: #e879f9;   /* magenta = ENERGY hand */
+    --bg:     #05060a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    font-family: "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    color: #fff;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Camera stage ---- */
+  #stage { position: fixed; inset: 0; z-index: 0; }
+  #webcam {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);           /* mirror for natural selfie view */
+    filter: brightness(0.55) saturate(1.05);
+  }
+  #overlay { position: absolute; inset: 0; z-index: 1; }  /* landmark dots (drawn mirrored manually) */
+
+  /* Kick flash / beat vignette */
+  #flash {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    box-shadow: inset 0 0 240px 40px rgba(245,179,1,0.0);
+    transition: box-shadow 0.02s linear;
+  }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+
+  .panel {
+    position: absolute; top: 26px;
+    padding: 18px 26px 20px;
+    background: rgba(5,6,10,0.42);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 18px;
+    backdrop-filter: blur(6px);
+    min-width: 220px;
+  }
+  #chordPanel  { left: 26px;  border-color: rgba(34,211,238,0.55);  box-shadow: 0 0 34px rgba(34,211,238,0.22); }
+  #energyPanel { right: 26px; text-align: right; border-color: rgba(232,121,249,0.55); box-shadow: 0 0 34px rgba(232,121,249,0.22); }
+
+  .panel .tag {
+    font-size: 13px; letter-spacing: 3px; font-weight: 700; text-transform: uppercase;
+    opacity: 0.85;
+  }
+  #chordPanel .tag  { color: var(--chord); }
+  #energyPanel .tag { color: var(--energy); }
+
+  .bignote {
+    font-size: 96px; font-weight: 800; line-height: 1; margin: 4px 0 2px;
+    text-shadow: 0 0 30px currentColor;
+  }
+  #chordName  { color: var(--chord); }
+  #energyName { color: var(--energy); font-size: 52px; margin-top: 10px; }
+
+  .sub { font-size: 17px; opacity: 0.9; font-weight: 600; }
+  .fingers { font-size: 15px; opacity: 0.65; margin-top: 6px; }
+
+  /* Energy meter */
+  #meter { display: flex; gap: 6px; justify-content: flex-end; margin-top: 12px; }
+  #meter .seg {
+    width: 30px; height: 14px; border-radius: 4px;
+    background: rgba(255,255,255,0.12);
+    transition: background 0.12s, box-shadow 0.12s;
+  }
+  #meter .seg.on { background: var(--energy); box-shadow: 0 0 14px var(--energy); }
+
+  /* Beat dots (center top) */
+  #beat {
+    position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 16px; align-items: center;
+  }
+  #beat .dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(255,255,255,0.16);
+    transition: background 0.05s, box-shadow 0.05s, transform 0.05s;
+  }
+  #beat .dot.on { background: var(--gold); box-shadow: 0 0 22px var(--gold); transform: scale(1.35); }
+  #bpm { text-align: center; margin-top: 10px; font-size: 13px; letter-spacing: 2px; color: var(--gold); opacity: 0.9; }
+
+  /* Legend */
+  #legend {
+    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 40px; flex-wrap: wrap; justify-content: center;
+    padding: 14px 28px;
+    background: rgba(5,6,10,0.5);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 16px;
+    backdrop-filter: blur(6px);
+    font-size: 14px;
+    max-width: 94vw;
+  }
+  #legend .col b { letter-spacing: 2px; font-size: 12px; }
+  #legend .chordCol b  { color: var(--chord); }
+  #legend .energyCol b { color: var(--energy); }
+  #legend .row { opacity: 0.8; margin-top: 4px; white-space: nowrap; }
+  #legend kbd {
+    font: inherit; background: rgba(255,255,255,0.12); border-radius: 5px;
+    padding: 1px 7px; margin: 0 2px;
+  }
+  #hint { color: var(--gold); }
+
+  /* ---- Start overlay ---- */
+  #start {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 22px;
+    background: radial-gradient(circle at 50% 40%, #12131c 0%, #05060a 70%);
+  }
+  #start h1 { font-size: 46px; font-weight: 800; letter-spacing: 1px; }
+  #start h1 .g { color: var(--gold); }
+  #start .instructions { font-size: 20px; line-height: 1.7; opacity: 0.92; max-width: 640px; }
+  #start .instructions .c { color: var(--chord); font-weight: 700; }
+  #start .instructions .e { color: var(--energy); font-weight: 700; }
+  #startBtn {
+    pointer-events: auto; cursor: pointer;
+    font-size: 22px; font-weight: 800; letter-spacing: 2px;
+    padding: 18px 54px; border: none; border-radius: 999px;
+    color: #05060a; background: var(--gold);
+    box-shadow: 0 0 40px rgba(245,179,1,0.55);
+    transition: transform 0.1s;
+  }
+  #startBtn:hover { transform: scale(1.05); }
+  #startBtn:disabled { opacity: 0.6; cursor: default; transform: none; }
+  #status { font-size: 15px; opacity: 0.7; min-height: 20px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+  </div>
+  <div id="flash"></div>
+
+  <div id="hud" class="hidden">
+    <!-- CHORD -->
+    <div id="chordPanel" class="panel">
+      <div class="tag">◀ Left hand · Chord</div>
+      <div id="chordName" class="bignote">C</div>
+      <div id="chordRoman" class="sub">I — tonic</div>
+      <div id="chordFingers" class="fingers">✋ 1 finger</div>
+    </div>
+
+    <!-- ENERGY -->
+    <div id="energyPanel" class="panel">
+      <div class="tag">Right hand · Energy ▶</div>
+      <div id="energyName" class="bignote">CHILL</div>
+      <div id="energyFingers" class="fingers">✋ 1 finger</div>
+      <div id="meter">
+        <div class="seg"></div><div class="seg"></div><div class="seg"></div>
+        <div class="seg"></div><div class="seg"></div>
+      </div>
+    </div>
+
+    <!-- BEAT -->
+    <div id="beat">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+    <div id="bpm" style="position:absolute; top:64px; left:50%; transform:translateX(-50%);">124 BPM</div>
+
+    <!-- LEGEND -->
+    <div id="legend">
+      <div class="col chordCol">
+        <b>◀ LEFT = CHORD</b>
+        <div class="row">1·C&nbsp;&nbsp;2·F&nbsp;&nbsp;3·G&nbsp;&nbsp;4·Am&nbsp;&nbsp;5·Dm</div>
+      </div>
+      <div class="col energyCol">
+        <b>RIGHT = ENERGY ▶</b>
+        <div class="row">0 silent · 1 chill · 2 beat · 3 groove · 4 build · 5 DROP</div>
+      </div>
+      <div class="col">
+        <b class="hint">KEYS</b>
+        <div class="row"><kbd>space</kbd> freeze <kbd>S</kbd> swap hands <kbd>[</kbd> <kbd>]</kbd> tempo</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="start">
+    <h1>🎛️ Gesture <span class="g">Club</span> Synth</h1>
+    <div class="instructions">
+      <span class="c">◀ Left hand</span> — hold up <b>1–5 fingers</b> to pick the chord.<br />
+      <span class="e">Right hand ▶</span> — fingers set the <b>energy</b>:
+      <b>0</b> = silence → <b>5</b> = full drop.<br />
+      Both hands together = play a whole club track with your hands.
+    </div>
+    <button id="startBtn">START</button>
+    <div id="status">Allow camera + sound when prompted.</div>
+  </div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs";
+
+/* ============================================================
+   ELEMENTS
+============================================================ */
+const video   = document.getElementById("webcam");
+const canvas  = document.getElementById("overlay");
+const cctx    = canvas.getContext("2d");
+const flashEl = document.getElementById("flash");
+const hud     = document.getElementById("hud");
+const startEl = document.getElementById("start");
+const startBtn= document.getElementById("startBtn");
+const statusEl= document.getElementById("status");
+
+const chordNameEl    = document.getElementById("chordName");
+const chordRomanEl   = document.getElementById("chordRoman");
+const chordFingersEl = document.getElementById("chordFingers");
+const energyNameEl   = document.getElementById("energyName");
+const energyFingersEl= document.getElementById("energyFingers");
+const meterSegs      = [...document.querySelectorAll("#meter .seg")];
+const beatDots       = [...document.querySelectorAll("#beat .dot")];
+const bpmEl          = document.getElementById("bpm");
+
+/* ============================================================
+   SHARED STATE
+============================================================ */
+const state = {
+  degree: 1,        // 1..7 diatonic degree (from chord hand)
+  chordFinger: 1,   // 1..5 raw finger count for label
+  density: 0,       // 0..5 energy (from density hand)
+  bpm: 124,
+  swap: false,      // swap chord/energy hand assignment
+  running: true,    // transport (beat) running
+};
+
+/* ============================================================
+   MUSIC THEORY
+============================================================ */
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const ROOT_MIDI = 60; // C4
+const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+function scaleStep(n) {                       // n may exceed 6 -> higher octave
+  const oct = Math.floor(n / 7);
+  const idx = ((n % 7) + 7) % 7;
+  return MAJOR_SCALE[idx] + 12 * oct;
+}
+// Finger count (1..5) -> diatonic chord. Classic strong-function pop set.
+const CHORD_MAP = {
+  1: { name: "C",  roman: "I — tonic",        degree: 1 },
+  2: { name: "F",  roman: "IV — subdominant", degree: 4 },
+  3: { name: "G",  roman: "V — dominant",     degree: 5 },
+  4: { name: "Am", roman: "vi — relative min",degree: 6 },
+  5: { name: "Dm", roman: "ii — pre-dominant",degree: 2 },
+};
+const ENERGY_LABELS = ["SILENT", "CHILL", "BEAT", "GROOVE", "BUILD", "DROP"];
+
+function chordRootMidi() { return ROOT_MIDI + scaleStep(state.degree - 1); }
+
+// Pad note list (MIDI). Triad audible from density 1; richer as energy climbs.
+function buildPad(degree, density) {
+  if (density <= 0) return [];
+  const d = degree - 1;
+  const root  = ROOT_MIDI + scaleStep(d);
+  const third = ROOT_MIDI + scaleStep(d + 2);
+  const fifth = ROOT_MIDI + scaleStep(d + 4);
+  const notes = [root, third, fifth];
+  if (density >= 4) notes.push(ROOT_MIDI + scaleStep(d + 6));       // 7th color
+  if (density >= 5) { notes.push(ROOT_MIDI + scaleStep(d + 8) + 12, // 9th shimmer
+                                 root + 12); }                       // octave
+  return notes;
+}
+// Arp tone pool: chord tones plus their octave, for a rising club arp.
+function buildArp(degree, density) {
+  const d = degree - 1;
+  const base = [scaleStep(d), scaleStep(d + 2), scaleStep(d + 4)];
+  if (density >= 4) base.push(scaleStep(d + 6));
+  const pool = base.map((s) => ROOT_MIDI + s + 12);        // up an octave = brighter
+  return pool.concat(pool.map((m) => m + 12));             // + a second octave
+}
+
+/* ============================================================
+   AUDIO ENGINE (built once, inside a user gesture)
+============================================================ */
+let ctx, master, limiter, drumBus, pumpBus, chordFilter, bassFilter;
+let noiseBuffer;
+let voices = [];         // pad voice pool
+const POOL = 8;
+
+class Voice {
+  constructor() {
+    this.oscA = ctx.createOscillator(); this.oscA.type = "sawtooth";
+    this.oscB = ctx.createOscillator(); this.oscB.type = "triangle"; this.oscB.detune.value =  8;
+    this.oscC = ctx.createOscillator(); this.oscC.type = "sawtooth"; this.oscC.detune.value = -8;
+    this.gain = ctx.createGain(); this.gain.gain.value = 0;
+    this.oscA.connect(this.gain); this.oscB.connect(this.gain); this.oscC.connect(this.gain);
+    this.gain.connect(chordFilter);
+    this.oscA.start(); this.oscB.start(); this.oscC.start();
+    this.midi = null; this.active = false;
+  }
+  setFreq(hz) {
+    const t = ctx.currentTime;
+    this.oscA.frequency.setTargetAtTime(hz, t, 0.02);
+    this.oscB.frequency.setTargetAtTime(hz, t, 0.02);
+    this.oscC.frequency.setTargetAtTime(hz, t, 0.02);
+  }
+  on(midi, peak) {
+    this.midi = midi; this.active = true;
+    this.setFreq(mtof(midi));
+    const g = this.gain.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(Math.max(g.value, 0.0001), t);
+    g.linearRampToValueAtTime(peak, t + 0.09);   // click-free attack
+  }
+  off() {
+    this.active = false; this.midi = null;
+    const g = this.gain.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(Math.max(g.value, 0.0001), t);
+    g.setTargetAtTime(0, t, 0.14);               // click-free release
+  }
+}
+
+function buildAudio() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+  limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6; limiter.knee.value = 0; limiter.ratio.value = 20;
+  limiter.attack.value = 0.003; limiter.release.value = 0.25;
+  limiter.connect(ctx.destination);
+
+  master = ctx.createGain(); master.gain.value = 0.85; master.connect(limiter);
+
+  drumBus = ctx.createGain(); drumBus.gain.value = 0.9; drumBus.connect(master);
+
+  pumpBus = ctx.createGain(); pumpBus.gain.value = 1.0; pumpBus.connect(master); // sidechain victim
+
+  chordFilter = ctx.createBiquadFilter(); chordFilter.type = "lowpass";
+  chordFilter.frequency.value = 800; chordFilter.Q.value = 0.7; chordFilter.connect(pumpBus);
+
+  bassFilter = ctx.createBiquadFilter(); bassFilter.type = "lowpass";
+  bassFilter.frequency.value = 320; bassFilter.Q.value = 0.8; bassFilter.connect(pumpBus);
+
+  // white-noise buffer for hats/claps
+  noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+  voices = Array.from({ length: POOL }, () => new Voice());
+}
+
+/* ---- Sidechain "pump": duck everything melodic on each kick ---- */
+function duck(time) {
+  const g = pumpBus.gain;
+  const recover = (60 / state.bpm) * 0.9;
+  g.cancelScheduledValues(time);
+  g.setValueAtTime(0.18, time);
+  g.linearRampToValueAtTime(1.0, time + recover);
+}
+
+/* ---- Percussion synths ---- */
+function kick(time) {
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.connect(g); g.connect(drumBus);
+  osc.frequency.setValueAtTime(150, time);
+  osc.frequency.exponentialRampToValueAtTime(50, time + 0.11);
+  g.gain.setValueAtTime(1.0, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.4);
+  osc.start(time); osc.stop(time + 0.42);
+  duck(time);
+}
+function hat(time, open) {
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer;
+  const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 8000;
+  const g = ctx.createGain();
+  src.connect(hp); hp.connect(g); g.connect(drumBus);
+  const dur = open ? 0.28 : 0.045;
+  g.gain.setValueAtTime(open ? 0.22 : 0.28, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+  src.start(time); src.stop(time + dur + 0.02);
+}
+function clap(time) {
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer;
+  const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1600; bp.Q.value = 1.1;
+  const g = ctx.createGain();
+  src.connect(bp); bp.connect(g); g.connect(drumBus);
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(0.5, time + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+  src.start(time); src.stop(time + 0.18);
+}
+function bassNote(time, midi, dur) {
+  const osc = ctx.createOscillator(); osc.type = "sawtooth";
+  const sub = ctx.createOscillator(); sub.type = "sine";
+  const g = ctx.createGain();
+  osc.frequency.setValueAtTime(mtof(midi), time);
+  sub.frequency.setValueAtTime(mtof(midi - 12), time);
+  osc.connect(g); sub.connect(g); g.connect(bassFilter);
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(0.55, time + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+  osc.start(time); sub.start(time);
+  osc.stop(time + dur + 0.05); sub.stop(time + dur + 0.05);
+}
+let arpIndex = 0;
+function arpHit(time) {
+  const pool = buildArp(state.degree, state.density);
+  if (!pool.length) return;
+  const midi = pool[arpIndex % pool.length]; arpIndex++;
+  const osc = ctx.createOscillator(); osc.type = "sawtooth";
+  const f = ctx.createBiquadFilter(); f.type = "lowpass";
+  f.frequency.setValueAtTime(5000, time);
+  f.frequency.exponentialRampToValueAtTime(700, time + 0.16);
+  const g = ctx.createGain();
+  osc.frequency.setValueAtTime(mtof(midi), time);
+  osc.connect(f); f.connect(g); g.connect(pumpBus);
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(0.26, time + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
+  osc.start(time); osc.stop(time + 0.24);
+}
+
+/* ---- Harmony refresh: update pad voices + filter openness on any change ---- */
+function refreshHarmony() {
+  const notes = buildPad(state.degree, state.density);
+  const want = new Set(notes);
+  // release voices no longer wanted
+  for (const v of voices) if (v.active && !want.has(v.midi)) v.off();
+  const playing = new Set(voices.filter((v) => v.active).map((v) => v.midi));
+  const peak = 0.16 / Math.sqrt(Math.max(1, notes.length));
+  for (const m of notes) {
+    if (playing.has(m)) continue;
+    let v = voices.find((x) => !x.active) || voices[0];
+    if (v.active) v.off();
+    v.on(m, peak);
+  }
+  // filter openness tracks energy
+  const cutoff = [200, 700, 1100, 2000, 4200, 9000][state.density] || 800;
+  chordFilter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.06);
+  // no pump when there's no kick (density < 2): keep bus fully open
+  if (state.density < 2) pumpBus.gain.setTargetAtTime(1.0, ctx.currentTime, 0.05);
+}
+
+/* ============================================================
+   STEP SEQUENCER  (Web Audio clock — lookahead scheduling)
+============================================================ */
+let current16 = 0, nextNoteTime = 0;
+const scheduleAhead = 0.12;
+
+function scheduleViz(time, fn) {
+  const delay = Math.max(0, (time - ctx.currentTime) * 1000);
+  setTimeout(fn, delay);
+}
+
+function scheduleStep(step, time) {
+  const d = state.density;
+  if (d <= 0) return;
+
+  // KICK — four-on-the-floor (d>=2)
+  if (d >= 2 && step % 4 === 0) {
+    kick(time);
+    const beat = step / 4;
+    scheduleViz(time, () => flashKick(beat));
+  }
+  // CLAP — beats 2 & 4 (d>=4)
+  if (d >= 4 && (step === 4 || step === 12)) clap(time);
+  // HATS — every 8th (d>=3); open hats on offbeats at the drop (d>=5)
+  if (d >= 3 && step % 2 === 0) hat(time, false);
+  if (d >= 5 && step % 4 === 2) hat(time, true);
+  // BASS — offbeat 8ths for that pumping-house feel (d>=2)
+  if (d >= 2 && step % 4 === 2) bassNote(time, chordRootMidi() - 12, 0.2);
+  // ARP — 8th notes (d 3-4), 16th notes at the drop (d>=5)
+  if (d >= 3 && (d >= 5 || step % 2 === 0)) arpHit(time);
+}
+
+function scheduler() {
+  if (!ctx) return;
+  const sixteenth = () => 0.25 * (60 / state.bpm);
+  while (nextNoteTime < ctx.currentTime + scheduleAhead) {
+    if (state.running) scheduleStep(current16, nextNoteTime);
+    nextNoteTime += sixteenth();
+    current16 = (current16 + 1) % 16;
+  }
+}
+
+/* ---- Visual beat feedback ---- */
+let lastKickPerf = -1;
+function flashKick(beat) {
+  lastKickPerf = performance.now();
+  beatDots.forEach((d, i) => d.classList.toggle("on", i === beat));
+}
+
+/* ============================================================
+   GESTURE: finger counting + smoothing
+============================================================ */
+const FTIP = [8, 12, 16, 20], FPIP = [6, 10, 14, 18];
+function handScale(lm) {
+  const w = lm[0], m = lm[9];
+  return Math.hypot(m.x - w.x, m.y - w.y) || 1;
+}
+function countExtendedFingers(lm, handedness) {
+  const eps = 0.35 * handScale(lm) * 0.1; // scale-relative margin
+  let count = 0;
+  // four fingers: extended when tip is above PIP (image y grows downward)
+  for (let i = 0; i < 4; i++) {
+    if (lm[FPIP[i]].y - lm[FTIP[i]].y > eps) count++;
+  }
+  // thumb: compare x; direction depends on handedness (raw, un-mirrored frame)
+  const tip = lm[4], ip = lm[3];
+  const sign = handedness === "Right" ? 1 : -1;
+  if (sign * (ip.x - tip.x) > eps) count++;
+  return count;
+}
+
+class Smoother {
+  constructor(size = 6, need = 4) { this.buf = []; this.size = size; this.need = need; this.committed = 0; }
+  push(v) {
+    this.buf.push(v);
+    if (this.buf.length > this.size) this.buf.shift();
+    const counts = {}; let best = this.committed, bestN = 0;
+    for (const x of this.buf) { counts[x] = (counts[x] || 0) + 1; if (counts[x] > bestN) { bestN = counts[x]; best = x; } }
+    if (bestN >= this.need) this.committed = best;
+    return this.committed;
+  }
+}
+const chordSmoother  = new Smoother();
+const densitySmoother= new Smoother();
+
+/* ============================================================
+   MEDIAPIPE HAND TRACKING
+============================================================ */
+let handLandmarker, lastVideoTime = -1;
+
+async function createLandmarker() {
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
+  );
+  const opts = {
+    baseOptions: {
+      modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      delegate: "GPU",
+    },
+    runningMode: "VIDEO",
+    numHands: 2,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  };
+  try {
+    handLandmarker = await HandLandmarker.createFromOptions(vision, opts);
+  } catch (e) {
+    opts.baseOptions.delegate = "CPU"; // GPU init can fail on some drivers
+    handLandmarker = await HandLandmarker.createFromOptions(vision, opts);
+  }
+}
+
+async function startWebcam() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+  });
+  video.srcObject = stream;
+  // Kick off playback but don't hard-block boot on it: play()'s promise can
+  // stall in some environments even though frames arrive. The render loop
+  // already guards on video.videoWidth > 0, so it starts as soon as frames flow.
+  video.play().catch(() => {});
+}
+
+/* ---- Draw helpers (canvas is NOT css-mirrored; we mirror x manually) ---- */
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4], [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12], [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20], [0,17],
+];
+function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener("resize", resizeCanvas);
+function coverMap(nx, ny) { // normalized -> covered pixel space (mirrored)
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const cw = canvas.width, ch = canvas.height;
+  const scale = Math.max(cw / vw, ch / vh);
+  const dw = vw * scale, dh = vh * scale;
+  const ox = (cw - dw) / 2, oy = (ch - dh) / 2;
+  return [ox + (1 - nx) * dw, oy + ny * dh]; // (1-nx) = mirror to match video
+}
+function drawHand(lm, color, label) {
+  cctx.strokeStyle = color; cctx.lineWidth = 3; cctx.globalAlpha = 0.55;
+  for (const [a, b] of HAND_CONNECTIONS) {
+    const [x1, y1] = coverMap(lm[a].x, lm[a].y);
+    const [x2, y2] = coverMap(lm[b].x, lm[b].y);
+    cctx.beginPath(); cctx.moveTo(x1, y1); cctx.lineTo(x2, y2); cctx.stroke();
+  }
+  cctx.globalAlpha = 1;
+  for (const p of lm) {
+    const [x, y] = coverMap(p.x, p.y);
+    cctx.beginPath(); cctx.arc(x, y, 5, 0, Math.PI * 2);
+    cctx.fillStyle = "#fff"; cctx.fill();
+    cctx.lineWidth = 2; cctx.strokeStyle = color; cctx.stroke();
+  }
+  if (label) {
+    const [wx, wy] = coverMap(lm[0].x, lm[0].y);
+    cctx.font = "700 22px system-ui"; cctx.textAlign = "center";
+    cctx.fillStyle = color; cctx.shadowColor = "rgba(0,0,0,0.8)"; cctx.shadowBlur = 6;
+    cctx.fillText(label, wx, wy + 42);
+    cctx.shadowBlur = 0;
+  }
+}
+
+/* ============================================================
+   MAIN RENDER / DETECT LOOP
+============================================================ */
+function renderLoop() {
+  if (handLandmarker && video.videoWidth > 0 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const result = handLandmarker.detectForVideo(video, performance.now());
+
+    cctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const hands = [];
+    for (let h = 0; h < result.landmarks.length; h++) {
+      const lm = result.landmarks[h];
+      const label = result.handedness[h]?.[0]?.categoryName || "Right";
+      const displayX = 1 - lm[0].x;               // mirrored screen x of wrist
+      hands.push({ lm, label, displayX, count: countExtendedFingers(lm, label) });
+    }
+
+    // Assign roles by screen position: leftmost hand = CHORD, other = ENERGY.
+    hands.sort((a, b) => a.displayX - b.displayX);
+    let chordHand = null, energyHand = null;
+    if (hands.length >= 2) {
+      chordHand  = state.swap ? hands[1] : hands[0];
+      energyHand = state.swap ? hands[0] : hands[1];
+    } else if (hands.length === 1) {
+      const h = hands[0];
+      const isLeftSide = h.displayX < 0.5;
+      if (isLeftSide !== state.swap) chordHand = h; else energyHand = h;
+    }
+
+    // Update committed values (missing hand => hold last value).
+    if (chordHand) {
+      const raw = chordSmoother.push(chordHand.count);
+      state.chordFinger = raw;
+      if (raw >= 1 && CHORD_MAP[raw]) state.degree = CHORD_MAP[raw].degree;
+    }
+    if (energyHand) state.density = densitySmoother.push(energyHand.count);
+
+    // Draw hands in their role colors.
+    const CHORD_COL = getCSS("--chord"), ENERGY_COL = getCSS("--energy");
+    if (chordHand)  drawHand(chordHand.lm,  CHORD_COL,  `CHORD · ${chordHand.count}`);
+    if (energyHand) drawHand(energyHand.lm, ENERGY_COL, `ENERGY · ${energyHand.count}`);
+
+    updateHUD();
+  }
+  requestAnimationFrame(renderLoop);
+}
+
+function getCSS(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+/* ---- HUD sync ---- */
+let lastDegree = -1, lastDensity = -1;
+function updateHUD() {
+  const info = CHORD_MAP[state.chordFinger] || CHORD_MAP[1];
+  const seventh = state.density >= 4 ? "7" : "";
+  chordNameEl.textContent = info.name + (seventh && !info.name.includes("dim") ? seventh : "");
+  chordRomanEl.textContent = info.roman;
+  chordFingersEl.textContent = state.chordFinger >= 1
+    ? `✋ ${state.chordFinger} finger${state.chordFinger > 1 ? "s" : ""}`
+    : "✊ holding";
+
+  energyNameEl.textContent = ENERGY_LABELS[state.density] || "SILENT";
+  energyFingersEl.textContent = state.density === 0 ? "✊ fist = silence"
+    : `✋ ${state.density} finger${state.density > 1 ? "s" : ""}`;
+  meterSegs.forEach((s, i) => s.classList.toggle("on", i < state.density));
+
+  // Kick flash decay
+  const dt = performance.now() - lastKickPerf;
+  const glow = dt >= 0 && dt < 130 ? (1 - dt / 130) : 0;
+  flashEl.style.boxShadow = `inset 0 0 240px 40px rgba(245,179,1,${(glow * 0.5).toFixed(3)})`;
+
+  // Push audio changes only on actual change (debounced by smoothing already)
+  if (ctx && (state.degree !== lastDegree || state.density !== lastDensity)) {
+    lastDegree = state.degree; lastDensity = state.density;
+    refreshHarmony();
+  }
+}
+
+/* ============================================================
+   KEYBOARD CONTROLS
+============================================================ */
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); state.running = !state.running;
+    if (!state.running) beatDots.forEach((d) => d.classList.remove("on")); }
+  else if (e.key === "s" || e.key === "S") { state.swap = !state.swap; flashStatus(); }
+  else if (e.key === "[") { state.bpm = Math.max(80, state.bpm - 2); bpmEl.textContent = `${state.bpm} BPM`; }
+  else if (e.key === "]") { state.bpm = Math.min(160, state.bpm + 2); bpmEl.textContent = `${state.bpm} BPM`; }
+});
+function flashStatus() { /* swap acknowledged visually via panels already */ }
+
+/* ============================================================
+   BOOT
+============================================================ */
+startBtn.addEventListener("click", async () => {
+  startBtn.disabled = true;
+  try {
+    statusEl.textContent = "Starting audio engine…";
+    buildAudio();
+    if (ctx.state === "suspended") await ctx.resume();
+
+    statusEl.textContent = "Loading hand-tracking model…";
+    await createLandmarker();
+
+    statusEl.textContent = "Requesting camera…";
+    await startWebcam();
+
+    resizeCanvas();
+    nextNoteTime = ctx.currentTime + 0.1;
+    setInterval(scheduler, 25);
+    requestAnimationFrame(renderLoop);
+    refreshHarmony();
+
+    startEl.classList.add("hidden");
+    hud.classList.remove("hidden");
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "⚠️ " + (err && err.message ? err.message : err) +
+      "  — make sure you allowed camera access and are on http://localhost (not file://).";
+    startBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
